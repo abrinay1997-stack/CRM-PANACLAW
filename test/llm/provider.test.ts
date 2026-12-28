@@ -148,9 +148,18 @@ describe("Meta (Muse Spark) — un proveedor más, sin chocar con las otras llav
   });
 
   it("un modelo Muse elegido sin proveedor se deduce como Meta", () => {
-    const r = createModel(env({ META_API_KEY: META }), "fast", { model: "muse-spark-1.2-contributor" });
+    const r = createModel(env({ META_API_KEY: META }), "fast", { model: "muse-spark-1.3" });
     expect(r.provider).toBe("meta");
-    expect(r.modelId).toBe("muse-spark-1.2-contributor");
+    expect(r.modelId).toBe("muse-spark-1.3");
+  });
+
+  it("un Contributor guardado en el panel (retirado el 16-dic-2026) se atiende con Muse Spark 1.3", () => {
+    for (const viejo of ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor"]) {
+      const r = createModel(env({ META_API_KEY: META }), "fast", { provider: "meta", model: viejo });
+      expect(r.provider).toBe("meta");
+      expect(r.modelId).toBe("muse-spark-1.3");
+    }
+    expect(modelIdFor(env({ META_MODEL_FAST: "muse-spark-1.2-contributor" }), "meta", "fast")).toBe("muse-spark-1.3");
   });
 
   it("un modelo de OTRO proveedor no se manda: Muse con Claude elegido daría 404 en cada mensaje", () => {
@@ -181,15 +190,18 @@ describe("Meta (Muse Spark) — un proveedor más, sin chocar con las otras llav
     expect(pareceLlaveDeIa(META)).toBe(false);
   });
 
-  it("el Contributor se reconoce como el que entrena con los datos, y los dos tienen precio", async () => {
-    const { entrenaConLosDatos, MODELO_MUSE, MODELO_MUSE_CONTRIBUIDOR, CURATED_MODELS } = await import("../../src/llm/provider");
+  it("Contributor ya no se ofrece; Spark 1.3 y Ember 1.1 sí, y los tres tienen precio", async () => {
+    const { entrenaConLosDatos, MODELO_MUSE, MODELO_EMBER, MODELO_MUSE_CONTRIBUIDOR, CURATED_MODELS } = await import("../../src/llm/provider");
     const { costOfUsage } = await import("../../src/pricing");
     expect(entrenaConLosDatos(MODELO_MUSE_CONTRIBUIDOR)).toBe(true);
     expect(entrenaConLosDatos(MODELO_MUSE)).toBe(false);
+    expect(entrenaConLosDatos(MODELO_EMBER)).toBe(false);
     const uso = { input: 1_000_000, cached: 0, output: 1_000_000 };
     expect(costOfUsage(MODELO_MUSE, uso)).toBeCloseTo(5.5, 5);
+    expect(costOfUsage(MODELO_EMBER, uso)).toBeCloseTo(0.42, 5);
     expect(costOfUsage(MODELO_MUSE_CONTRIBUIDOR, uso)).toBeCloseTo(0.3, 5);
-    // El aviso viaja en la etiqueta del selector del panel.
-    expect(CURATED_MODELS.find((m) => m.id === MODELO_MUSE_CONTRIBUIDOR)?.label).toMatch(/entrena/);
+    expect(CURATED_MODELS.some((m) => /contributor/i.test(m.id))).toBe(false);
+    expect(CURATED_MODELS.find((m) => m.id === MODELO_MUSE)?.provider).toBe("meta");
+    expect(CURATED_MODELS.find((m) => m.id === MODELO_EMBER)?.label).toMatch(/económico/);
   });
 });

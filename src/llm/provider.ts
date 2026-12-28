@@ -41,13 +41,15 @@ const XAI_DEFAULTS: Record<Tier, string> = {
 // `https://api.meta.ai/v1/messages`, así que se le habla con el MISMO cliente
 // de Anthropic del AI SDK, apuntado a otra base y con otra llave.
 //
-// Los dos modelos y lo que cuestan (≈ por millón de tokens, sep-2026):
+// Los modelos de Meta y lo que cuestan (≈ por millón de tokens, dic-2026):
 // - `muse-spark-1.3`: 1,25 $ / 4,25 $. Meta NO entrena con lo que se le manda.
-// - `muse-spark-1.2-contributor`: ≈ 0,10 $ / 0,20 $. Es barato PORQUE Meta
-//   entrena con lo que recibe: aquí eso son las conversaciones de los clientes,
-//   con nombres, teléfonos y direcciones. Por eso nunca es el de por defecto.
+// - `muse-ember-1.1`: 0,07 $ / 0,35 $. El económico de Standard; tampoco entrena.
+// - `muse-spark-*-contributor`: retirados el 16-dic-2026. Las llamadas fallan.
+//   Un panel que aún los tenga guardados se atiende con Muse Spark 1.3.
 
 export const MODELO_MUSE = "muse-spark-1.3";
+export const MODELO_EMBER = "muse-ember-1.1";
+/** Id histórico: ya no se ofrece, pero D1 puede seguir teniéndolo. */
 export const MODELO_MUSE_CONTRIBUIDOR = "muse-spark-1.2-contributor";
 /**
  * Tokens de respuesta de la prueba de «Probar mi configuración». Meta rechaza
@@ -82,6 +84,19 @@ export const esMuse = (id: string | undefined): boolean => /^muse-/i.test(String
 
 /** ¿Este modelo es el que entrena con lo que recibe? */
 export const entrenaConLosDatos = (id: string | undefined): boolean => /contributor/i.test(String(id ?? ""));
+
+/**
+ * Meta retiró Contributor de Model API el 16-dic-2026 (`muse-spark-1.2-contributor`
+ * y `muse-spark-1.3-contributor`). Un id guardado en D1 o en el env se pasa a
+ * Muse Spark 1.3 para que el bot no se quede mudo.
+ */
+export const esContributorRetirado = (id: string | undefined): boolean =>
+  /muse-spark-[\d.]+-contributor/i.test(String(id ?? "").trim());
+
+export function modeloMetaVigente(id: string): string {
+  const v = id.trim();
+  return esContributorRetirado(v) ? MODELO_MUSE : v;
+}
 
 /**
  * La llave de la IA de Meta: `META_API_KEY`, o `MODEL_API_KEY`, que es como la
@@ -122,11 +137,7 @@ export const CURATED_MODELS: { id: string; label: string; provider: LlmProvider 
   { id: "grok-3-mini", label: "Grok 3 mini · económico", provider: "xai" },
   { id: "grok-4", label: "Grok 4 · más capaz", provider: "xai" },
   { id: MODELO_MUSE, label: "Muse Spark 1.3 · Meta, sin entrenar con sus datos", provider: "meta" },
-  {
-    id: MODELO_MUSE_CONTRIBUIDOR,
-    label: "Muse Spark Contributor · Meta, el más barato — ⚠ Meta entrena con las conversaciones",
-    provider: "meta",
-  },
+  { id: MODELO_EMBER, label: "Muse Ember 1.1 · Meta, rápido y económico, sin entrenar con sus datos", provider: "meta" },
 ];
 
 /**
@@ -157,8 +168,8 @@ export function modelIdFor(env: Env, provider: LlmProvider, tier: Tier): string 
     return tier === "smart" ? XAI_DEFAULTS.smart : XAI_DEFAULTS.fast;
   }
   if (provider === "meta") {
-    const smart = env.META_MODEL_SMART?.trim() || META_DEFAULTS.smart;
-    const fast = env.META_MODEL_FAST?.trim() || META_DEFAULTS.fast;
+    const smart = modeloMetaVigente(env.META_MODEL_SMART?.trim() || META_DEFAULTS.smart);
+    const fast = modeloMetaVigente(env.META_MODEL_FAST?.trim() || META_DEFAULTS.fast);
     return tier === "smart" ? smart : fast;
   }
   const smart = env.ANTHROPIC_MODEL_SMART?.trim() || ANTHROPIC_DEFAULTS.smart;
@@ -228,7 +239,7 @@ export function pareceLlaveDeMeta(llave: string): boolean {
  * del env — el bot nunca se queda mudo por una config incompleta.
  */
 export function createModel(env: Env, tier: Tier, ov?: LlmOverrides): ResolvedModel {
-  const ovModel = (ov?.model ?? "").trim();
+  const ovModel = modeloMetaVigente((ov?.model ?? "").trim());
   const ovProviderRaw = (ov?.provider ?? "").trim().toLowerCase();
 
   let provider: LlmProvider | null = esProveedor(ovProviderRaw) ? ovProviderRaw : null;
@@ -259,7 +270,7 @@ export function createModel(env: Env, tier: Tier, ov?: LlmOverrides): ResolvedMo
     useOvModel = ""; // el modelo elegido era del proveedor sin llave — no aplica
   }
 
-  const modelId = useOvModel || modelIdFor(env, provider, tier);
+  const modelId = modeloMetaVigente(useOvModel || modelIdFor(env, provider, tier));
 
   if (provider === "openai") {
     const openai = createOpenAI({ apiKey });
