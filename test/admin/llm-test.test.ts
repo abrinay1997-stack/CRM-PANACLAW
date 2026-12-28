@@ -36,7 +36,7 @@ function respuestaDeMeta(maxTokens: number): Response {
       id: "msg_1",
       type: "message",
       role: "assistant",
-      model: "muse-spark-1.2-contributor",
+      model: "muse-spark-1.3",
       content: [{ type: "text", text: "ok" }],
       stop_reason: "end_turn",
       usage: { input_tokens: 5, output_tokens: 1 },
@@ -76,12 +76,13 @@ describe("Probar mi configuración con Muse Spark", () => {
     expect(MAX_TOKENS_DE_PRUEBA).toBeGreaterThanOrEqual(16);
   });
 
-  it("sale en verde con Muse Spark Contributor", async () => {
+  it("un Contributor guardado se prueba ya como Muse Spark 1.3", async () => {
     const res = await adminApp.request("/config/llm-test", { headers: AUTH }, env);
     expect(res.status).toBe(302);
     const destino = decodeURIComponent(res.headers.get("location") ?? "");
     expect(destino).toContain("llmtest=ok:");
-    expect(destino).toContain("meta/muse-spark-1.2-contributor");
+    expect(destino).toContain("meta/muse-spark-1.3");
+    expect(destino).not.toContain("contributor");
     expect(pedidos).toHaveLength(1);
     expect(pedidos[0].url).toBe("https://api.meta.ai/v1/messages");
     expect(pedidos[0].maxTokens).toBeGreaterThanOrEqual(16);

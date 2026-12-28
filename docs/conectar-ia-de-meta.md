@@ -27,15 +27,15 @@ Instagram (`IGAA…`): esos son para recibir mensajes, no abren la IA.
 
 1. Abre `https://panaclaw-oficial.abrinay1997.workers.dev/admin` → **Configuración** → **Modelo de IA**.
 2. **Proveedor:** «Muse Spark (Meta)».
-3. **Modelo:** «Muse Spark Contributor».
+3. **Modelo:** «Muse Spark 1.3» (o «Muse Ember 1.1» si quieres el más económico).
 4. Deja **vacío** el campo «Tu API key»: la llave ya está en Cloudflare.
 5. Pulsa **Guardar**.
 6. Pulsa **«Probar mi configuración»**. Debe decir «✓ Conexión exitosa».
 
-Mientras tengas el Contributor elegido, el panel muestra un aviso fijo: Meta
-entrena sus modelos con lo que le llega, o sea, con las conversaciones de tus
-clientes. Si algún día no lo quieres, elige «Muse Spark 1.3», que cuesta más pero
-no entrena con tus datos.
+Los dos modelos de Meta que ofrece el panel van en modo Standard: Meta no
+entrena con las conversaciones de tus clientes. El antiguo «Muse Spark
+Contributor» lo retiró Meta el 16 de diciembre de 2026; si el panel aún lo
+tenía guardado, el bot usa Muse Spark 1.3.
 
 ## Si algo falla
 

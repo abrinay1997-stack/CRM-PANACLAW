@@ -4,7 +4,7 @@ import {layout, emptyState} from "./layout";
 import { usageCostSince } from "../../db/aiUsage";
 import { resolveAgentConfig, type AgentConfig } from "../../settings-loader";
 import { buildTools } from "../../tools";
-import { resolveProvider, modelIdFor } from "../../llm/provider";
+import { createModel } from "../../llm/provider";
 import { estadoDelAvisoAlDueno } from "../../tools/handoffHuman";
 import { connectionsSummary } from "./conexiones";
 import { KbDocsRepo } from "../../kb/docs";
@@ -38,11 +38,14 @@ function initialsOf(label: string): string {
   return parts.slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 }
 
-/** "auto" or the concrete model id the agent is pinned to. */
+/**
+ * El modelo que de verdad corre: el del panel (D1) gana sobre el env.
+ * Antes se leía solo LLM_PROVIDER / ANTHROPIC_MODEL_*, y Resumen decía
+ * claude-sonnet aunque Config tuviera Muse Spark.
+ */
 function agentModelLabel(env: Env, cfg: AgentConfig): string {
-  if (cfg.modelOverride === "auto") return "auto";
-  const provider = resolveProvider(env);
-  return modelIdFor(env, provider, cfg.modelOverride === "haiku" ? "fast" : "smart");
+  const tier = cfg.modelOverride === "haiku" ? "fast" : "smart";
+  return createModel(env, tier, cfg.llm).modelId;
 }
 
 // Single-letter Spanish day-of-week labels, indexed like Date#getUTCDay() (0 = Dom).

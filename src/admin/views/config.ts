@@ -6,7 +6,7 @@
 import { MOTIVO_NO_CLIENTE, type MotivoNoCliente } from "../../noCliente";
 import type { Env } from "../../env";
 import { SETTING_KEYS } from "../../db/settings";
-import { CURATED_MODELS, entrenaConLosDatos } from "../../llm/provider";
+import { CURATED_MODELS, entrenaConLosDatos, modeloMetaVigente } from "../../llm/provider";
 import { haceCuanto, leerFalloLlm } from "../../llm/ultimoFallo";
 import type { EstadoMeta } from "../../meta/conversiones";
 import {
@@ -138,7 +138,8 @@ const SELECT_STYLE =
 /** Sección "Modelo de IA": proveedor + API key propia + modelo concreto. */
 function renderLlmSection(settings: Record<string, string>, llmTest?: string): string {
   const provider = settings[SETTING_KEYS.llmProvider] ?? "";
-  const model = settings[SETTING_KEYS.llmModel] ?? "";
+  // Contributor ya no existe: si D1 lo tiene, el selector muestra Muse Spark 1.3.
+  const model = modeloMetaVigente(settings[SETTING_KEYS.llmModel] ?? "");
   const hasKey = (settings[SETTING_KEYS.llmApiKey] ?? "").trim() !== "";
   const keyTail = hasKey ? (settings[SETTING_KEYS.llmApiKey] ?? "").trim().slice(-4) : "";
 
@@ -165,9 +166,8 @@ function renderLlmSection(settings: Record<string, string>, llmTest?: string): s
     .map((m) => `<option value="${esc(m.id)}" ${model === m.id ? "selected" : ""}>${esc(m.label)}</option>`)
     .join("");
 
-  // El Contributor es barato porque Meta entrena con lo que recibe, y aquí lo
-  // que recibe son las conversaciones de los clientes. Mientras esté elegido,
-  // el aviso no se puede cerrar: es una decisión que tiene que seguir a la vista.
+  // Contributor ya no se ofrece (Meta lo retiró). El aviso queda por si un id
+  // viejo se cuela: Meta entrenaba con lo que recibía, o sea las conversaciones.
   const avisoEntrena = entrenaConLosDatos(model)
     ? `<div role="alert" style="border:1px solid var(--bad);background:rgba(244,54,76,.08);color:var(--bad);padding:10px 12px;font-size:12px;font-weight:600">⚠ Con Muse Spark Contributor, Meta usa lo que se le envía para entrenar sus modelos: aquí eso son las conversaciones de tus clientes (nombres, teléfonos, lo que te cuentan). Si no lo quieres, elige Muse Spark 1.3.</div>`
     : "";

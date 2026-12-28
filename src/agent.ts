@@ -25,7 +25,7 @@ import type { Tier } from "./upgrade/modelSelector";
 import { monthIaCostUsd, applyBudgetGuard } from "./budget";
 import { CustomerFactsRepo } from "./db/facts";
 import { localTime, isWithinBusinessHours } from "./hours";
-import { createModel, OPCIONES_POR_PROVEEDOR } from "./llm/provider";
+import { createModel, OPCIONES_POR_PROVEEDOR, modeloMetaVigente, MODELO_MUSE } from "./llm/provider";
 import { anotarFalloLlm, describirError, secretosDelEntorno } from "./llm/ultimoFallo";
 import { costOfUsage } from "./pricing";
 import { recordAiUsage, usageFromSdk, type TokenUsage } from "./db/aiUsage";
@@ -727,6 +727,10 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
 
     // Corre el loop del LLM con un modelo dado; deja los resultados en las vars.
     const attempt = async (m: any, attemptModelId: string, toolset: Record<string, any> = enabledTools) => {
+      // streamText no lanza: el error del proveedor viaja DENTRO del stream.
+      // Sin onError, `await result.steps` solo dice «No output generated…» y
+      // Config pierde el motivo real (un 404 de un modelo retirado, un 401…).
+      let errorDelStream: unknown;
       const result = streamText({
         model: m,
         system,
@@ -736,6 +740,9 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         providerOptions: OPCIONES_POR_PROVEEDOR,
         stopWhen: ({ steps }) => steps.length >= 6,
         ...(cfg.temperature !== undefined ? { temperature: cfg.temperature } : {}),
+        onError: ({ error }) => {
+          errorDelStream = error;
+        },
       });
       try {
         let text = "";
@@ -760,7 +767,17 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
           billed.push({ model: attemptModelId, usage });
         }
       }
-      const steps = await result.steps;
+      let steps: Awaited<typeof result.steps>;
+      try {
+        steps = await result.steps;
+      } catch (e) {
+        throw errorDelStream ?? e;
+      }
+      // Stream vacío sin tools: el SDK a veces resuelve igual. Sin esto el
+      // catch de abajo no corre y el cliente se queda sin el respaldo.
+      if (!assistantText.trim() && !(steps ?? []).some((s) => (s.toolCalls?.length ?? 0) > 0)) {
+        throw errorDelStream ?? new Error("No output generated. Check the stream for errors.");
+      }
       // Lo que el modelo dice ANTES de llamar una tool («busco la info del
       // plan…») es narración, no respuesta: con Muse Spark salía pegado al
       // «¡Hola!» en cada mensaje (25-oct-2026). Se quita solo si es corto y
@@ -811,6 +828,26 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         ok = true;
       } catch (e1: any) {
         console.error("[SupportAgent.processBuffer] primary retry failed:", e1);
+      }
+
+      // Contributor retirado: si por lo que sea se llamó a ese id, se prueba
+      // Muse Spark 1.3 en el mismo proveedor ANTES de saltar a otra llave.
+      const modeloVigente = modeloMetaVigente(modelId);
+      if (!ok && modeloVigente !== modelId) {
+        const spark = createModel(this.env, tier, {
+          ...cfg.llm,
+          provider: "meta",
+          model: modeloVigente || MODELO_MUSE,
+        });
+        console.warn(`[SupportAgent] modelo retirado ${modelId} → ${spark.modelId}`);
+        try {
+          await attempt(spark.model, spark.modelId);
+          usedModelId = spark.modelId;
+          usedModel = spark.model;
+          ok = true;
+        } catch (eSpark: any) {
+          console.error("[SupportAgent.processBuffer] Muse Spark 1.3 también falló:", eSpark);
+        }
       }
 
       if (!ok && fb) {
